@@ -1,423 +1,159 @@
-#  JEJAKKU GPS Tracker - Backend REST API
+# JEJAKKU GPS Tracker - Backend REST API (Rust)
 
-Backend REST API untuk aplikasi mobile **JEJAKKU (GPS Tracker)** berbasis Node.js, Express.js, dan SQLite.
-
----
-
-##  Daftar Isi
-- [Fitur Utama](#-fitur-utama)
-- [Teknologi](#-teknologi)
-- [Struktur Direktori](#-struktur-direktori)
-- [Panduan Instalasi & Menjalankan](#-panduan-instalasi--menjalankan)
-- [Koneksi dari Flutter](#-koneksi-dari-flutter)
-- [Dokumentasi API](#-dokumentasi-api)
-  - [1. Authentication](#1-authentication)
-  - [2. Vehicle Management](#2-vehicle-management)
-  - [3. GPS Tracking](#3-gps-tracking)
-- [Contoh Pengujian (cURL / PowerShell)](#-contoh-pengujian-curl--powershell)
-- [Database & Dummy Data](#-database--dummy-data)
+Backend REST API untuk aplikasi mobile **JEJAKKU (GPS Tracker)** berbasis **Rust**, **Axum 0.8**, dan **SQLx 0.8 (PostgreSQL)** dengan fallback otomatis ke file lokal **`database.json`** bila `DATABASE_URL` tidak disetel.
 
 ---
 
-##  Fitur Utama
-- **Autentikasi Pengguna**: Login & Register dengan JSON Web Token (JWT).
-- **Manajemen Armada (Vehicles)**: CRUD armada kendaraan (Mobil / Motor, plat nomor, status).
-- **Pelacakan Posisi GPS**: Update posisi real-time, dapatkan koordinat terkini, serta riwayat rute perjalanan.
-- **CORS Enabled**: Siap dikonsumsi langsung oleh Flutter Web, Android Emulator, iOS Simulator, dan Perangkat Fisik.
-- **Auto Database Initialization & Seeding**: Otomatis membuat tabel SQLite dan mengisi data dummy saat pertama kali dijalankan.
-- **Request Logging & Error Handling**: Logging waktu respons request dan penanganan error standar HTTP (400, 401, 404, 409, 500).
+## Teknologi
+- **Bahasa**: Rust (Edition 2021)
+- **Web Framework**: Axum 0.8 + Tokio + Tower-HTTP (`cors`, `fs`)
+- **Database**: SQLx 0.8 PostgreSQL (`DATABASE_URL`) atau JSON lokal (`database.json`)
+- **Autentikasi**: JWT HS256 pure-Rust (`hmac`, `sha2`, `base64`), kompatibel dengan format token backend Node.js sebelumnya
+- **Frontend Demo**: File statis di `public/` (`/demo/`) tetap dipertahankan
 
 ---
 
-##  Teknologi
-- **Runtime**: Node.js (v18+)
-- **Framework**: Express.js
-- **Database**: SQLite3 (`database.sqlite`)
-- **Autentikasi**: JSON Web Token (`jsonwebtoken`)
-- **Utilitas**: `cors`, `dotenv`, `morgan`
-
----
-
-## 📁 Struktur Direktori
-```
+## Struktur Direktori
+```text
 backend/
-├── src/
-│   ├── app.js                   # Entrypoint aplikasi Express & server setup
-│   ├── config/
-│   │   └── database.js          # Koneksi SQLite, skema tabel & auto-seeder
-│   ├── controllers/
-│   │   ├── authController.js    # Logika login & register
-│   │   ├── vehicleController.js # Logika CRUD kendaraan
-│   │   └── positionController.js# Logika tracking GPS & riwayat
-│   ├── middleware/
-│   │   ├── auth.js              # Verifikasi JWT & fallback user dev
-│   │   └── logger.js            # Custom logging request & execution time
-│   └── routes/
-│       ├── auth.js              # Route /api/auth
-│       ├── vehicles.js          # Route /api/vehicles
-│       └── positions.js         # Route /api/positions
-├── .env                         # Konfigurasi environment variabel
-├── .env.example                 # Template environment variabel
+├── Cargo.toml
+├── Procfile
+├── .env.example
 ├── .gitignore
-├── package.json
-└── README.md
+├── public/                    # Web demo UI & aset (index.html, logo.png, manifest.json)
+├── src/
+│   ├── main.rs                # Entrypoint server & graceful shutdown
+│   ├── lib.rs                 # Ekspor AppState & build_router
+│   ├── error.rs               # Error HTTP standar ({ success: false, message })
+│   ├── jwt.rs                 # Sign & verify JWT HS256
+│   ├── middleware.rs          # AuthUser extractor, no-cache API, request logger
+│   ├── models.rs              # Struct domain, DTO response, & parser JSON fleksibel
+│   ├── store/
+│   │   ├── mod.rs             # Facade store + logika telemetri/haversine/shake
+│   │   ├── postgres.rs        # Backend PostgreSQL via SQLx
+│   │   └── local_json.rs      # Fallback penyimpanan lokal database.json
+│   └── routes/
+│       ├── mod.rs             # Gabungan router, CORS, static /demo, /api/health, 404
+│       ├── auth.rs            # POST /api/auth/login, /api/auth/register
+│       ├── vehicles.rs        # CRUD kendaraan + 13 endpoint kontrol IoT ESP32
+│       └── positions.rs       # POST /api/positions, GET latest & history
+└── tests/
+    └── api_tests.rs           # Integration test endpoint dengan tower::oneshot
 ```
 
 ---
 
-## 🚀 Panduan Instalasi & Menjalankan
-
-### 1. Masuk ke folder `backend`
-```bash
-cd backend
-```
-
-### 2. Install dependensi
-```bash
-npm install
-```
-
-### 3. Konfigurasi Environment (Opsional)
-File `.env` sudah disediakan secara default:
+## Konfigurasi Environment (`.env`)
 ```env
 PORT=3000
-NODE_ENV=development
 JWT_SECRET=jejakku_super_secret_jwt_key_2026
-DB_FILE=./database.sqlite
+# Opsional: aktifkan untuk memakai PostgreSQL (mis. Heroku Postgres)
+# DATABASE_URL=postgres://user:password@localhost:5432/jejakku
 ```
-
-### 4. Jalankan Server
-- **Mode Produksi / Standar**:
-  ```bash
-  npm start
-  ```
-- **Mode Development (Hot-Reload dengan Nodemon)**:
-  ```bash
-  npm run dev
-  ```
-
-Server akan aktif di `http://localhost:3000`.
 
 ---
 
-## 📱 Koneksi dari Flutter
+## Menjalankan & Menguji
 
-Saat menghubungkan aplikasi Flutter dengan API backend ini, gunakan Base URL yang sesuai dengan platform pengujian:
+```powershell
+# Development
+cargo run
+
+# Build produksi
+cargo build --release
+
+# Menjalankan integration test
+cargo test
+```
+
+## Pengujian Integrasi PostgreSQL
+1. Isi `DATABASE_URL` pada file `backend/.env` (sudah diabaikan oleh `.gitignore`), misalnya dari Heroku Postgres, Neon, atau Supabase:
+   ```env
+   DATABASE_URL=postgres://user:password@host:5432/dbname
+   ```
+   *(Atau gunakan `TEST_DATABASE_URL` jika ingin memisahkan database uji.)*
+2. Jalankan suite integrasi PostgreSQL (non-destruktif; membuat akun/kendaraan uji sementara dan otomatis menghapusnya kembali):
+   ```powershell
+   cargo test --test postgres_tests -- --nocapture
+   ```
+   Jika `DATABASE_URL` belum diisi, test ini otomatis dilewati (`SKIPPED`) sehingga `cargo test` offline tetap hijau.
+
+Server aktif di `http://localhost:3000` (UI demo di `http://localhost:3000/demo/`, health check di `http://localhost:3000/api/health`).
+
+---
+
+## Deploy ke Heroku
+
+### Opsi 1 (Direkomendasikan): Heroku Container Stack (Auto-Deploy dari GitHub)
+File `heroku.yml` di **root repository** sudah mengarah ke `backend/Dockerfile`, sehingga Heroku bisa build & auto-deploy langsung dari GitHub:
+1. Buat app baru di Heroku Dashboard, lalu atur stack ke `container` (wajib untuk `heroku.yml`):
+   ```powershell
+   heroku stack:set container -a <NAMA_APP_HEROKU>
+   ```
+2. Pasang add-on **Heroku Postgres** (`DATABASE_URL` otomatis disetel) dan set `JWT_SECRET`:
+   ```powershell
+   heroku addons:create heroku-postgresql:essential-0 -a <NAMA_APP_HEROKU>
+   heroku config:set JWT_SECRET="<SECRET_KUAT_ANDA>" -a <NAMA_APP_HEROKU>
+   ```
+   *(Lewati `addons:create` jika PostgreSQL sudah terpasang di tab **Resources**.)*
+3. Di tab **Deploy → GitHub**, hubungkan repository **`JEJAKKU-rust`**, lalu klik **Deploy Branch (`main`)** (opsional: aktifkan *Automatic Deploys*).
+   *(Atau lewat CLI dari root repo: `git remote add heroku https://git.heroku.com/<NAMA_APP_HEROKU>.git` lalu `git push heroku main`.)*
+
+### Opsi 2 (Alternatif): Buildpack Rust (`RustConfig` + `Procfile`)
+```powershell
+heroku buildpacks:set emk/heroku-buildpack-rust -a <NAMA_APP_HEROKU>
+heroku config:set JWT_SECRET="<SECRET_KUAT_ANDA>" -a <NAMA_APP_HEROKU>
+git subtree push --prefix backend heroku main
+```
+
+### Verifikasi Setelah Deploy
+- Cek `GET https://<NAMA_APP_HEROKU>.herokuapp.com/api/health` — pastikan `"status": "ok"` dan `"storage": "postgresql"`.
+- Jika memakai app Heroku **baru**, perbarui base URL di aplikasi Flutter (`lib/services/api_service.dart`) dan layanan Android (`AlertMonitorService.kt`) agar mengarah ke URL Heroku baru.
+
+---
+
+## Koneksi dari Flutter
 
 | Platform Pengujian Flutter | Base URL |
 | :--- | :--- |
 | **Flutter Web** | `http://localhost:3000` |
 | **Android Emulator** | `http://10.0.2.2:3000` |
 | **iOS Simulator** | `http://localhost:3000` |
-| **HP Fisik (USB Debugging / WiFi)** | `http://<IP-LAPTOP-ANDA>:3000` (contoh: `http://192.168.1.10:3000`) |
+| **HP Fisik (WiFi / USB)** | `http://<IP-LAPTOP-ANDA>:3000` |
 
 ---
 
-## 📖 Dokumentasi API
+## Ringkasan Endpoint API
 
-### 1. Authentication
+- **Health**: `GET /api/health`
+- **Auth**:
+  - `POST /api/auth/login`
+  - `POST /api/auth/register`
+- **Vehicles**:
+  - `GET /api/vehicles`
+  - `POST /api/vehicles`
+  - `GET /api/vehicles/:id`
+  - `DELETE /api/vehicles/:id`
+  - `DELETE /api/vehicles/:id/history`
+- **Kontrol IoT ESP32**:
+  - `POST /api/vehicles/:id/buzzer-off`
+  - `POST /api/vehicles/:id/buzzer-test`
+  - `POST /api/vehicles/:id/find-bike`
+  - `POST /api/vehicles/:id/parking-mode`
+  - `POST /api/vehicles/:id/speed-limit`
+  - `POST /api/vehicles/:id/reset-oil`
+  - `POST /api/vehicles/:id/reset-odo`
+  - `POST /api/vehicles/:id/reset-trip`
+  - `POST /api/vehicles/:id/simulate-oil`
+  - `POST /api/vehicles/:id/shake-sensitivity`
+  - `POST /api/vehicles/:id/simulate-shake`
+  - `POST /api/vehicles/:id/simulate-move`
+- **Positions & Telemetri**:
+  - `POST /api/positions`
+  - `GET /api/positions/:vehicleId`
+  - `GET /api/positions/:vehicleId/history?limit=200`
 
-#### A. Login User
-- **Endpoint**: `POST /api/auth/login`
-- **Request Body**:
-  ```json
-  {
-    "username": "aryacahyo",
-    "password": "password123"
-  }
-  ```
-- **Response `200 OK`**:
-  ```json
-  {
-    "success": true,
-    "user": {
-      "id": 1,
-      "name": "Arya Cahyo",
-      "username": "aryacahyo",
-      "email": "arya@jejakku.com"
-    },
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVC..."
-  }
-  ```
-
-#### B. Register User Baru
-- **Endpoint**: `POST /api/auth/register`
-- **Request Body**:
-  ```json
-  {
-    "username": "budi123",
-    "email": "budi@example.com",
-    "password": "mypassword",
-    "name": "Budi Santoso"
-  }
-  ```
-- **Response `201 Created`**:
-  ```json
-  {
-    "success": true,
-    "message": "User registered successfully",
-    "user": {
-      "id": 2,
-      "username": "budi123",
-      "name": "Budi Santoso",
-      "email": "budi@example.com"
-    }
-  }
-  ```
-
----
-
-### 2. Vehicle Management
-
-#### A. Get Semua Kendaraan
-- **Endpoint**: `GET /api/vehicles`
-- **Headers (Opsional)**: `Authorization: Bearer <token>`
-- **Response `200 OK`**:
-  ```json
-  {
-    "success": true,
-    "vehicles": [
-      {
-        "id": 1,
-        "userId": 1,
-        "name": "Honda Vario 160",
-        "plate": "AB 1234 XY",
-        "isMotor": true,
-        "status": "connected",
-        "createdAt": "2026-10-26 15:00:00",
-        "lastPosition": {
-          "lat": -7.7705,
-          "lng": 110.3776,
-          "address": "Kawasan Bundaran UGM, Sleman, Yogyakarta",
-          "timestamp": "2026-10-26T15:10:00.000Z"
-        }
-      },
-      {
-        "id": 2,
-        "userId": 1,
-        "name": "Toyota Avanza",
-        "plate": "AB 5678 CD",
-        "isMotor": false,
-        "status": "connected",
-        "createdAt": "2026-10-26 15:00:00",
-        "lastPosition": {
-          "lat": -7.7492,
-          "lng": 110.3855,
-          "address": "Jl. Ring Road Utara, Depok, Sleman",
-          "timestamp": "2026-10-26T15:10:00.000Z"
-        }
-      }
-    ]
-  }
-  ```
-
-#### B. Tambah Kendaraan Baru
-- **Endpoint**: `POST /api/vehicles`
-- **Headers (Opsional)**: `Authorization: Bearer <token>`
-- **Request Body**:
-  ```json
-  {
-    "name": "Yamaha NMAX",
-    "plate": "AB 9999 ZZ",
-    "isMotor": true,
-    "status": "connected"
-  }
-  ```
-- **Response `201 Created`**:
-  ```json
-  {
-    "success": true,
-    "message": "Kendaraan berhasil ditambahkan",
-    "vehicle": {
-      "id": 3,
-      "userId": 1,
-      "name": "Yamaha NMAX",
-      "plate": "AB 9999 ZZ",
-      "isMotor": true,
-      "status": "connected"
-    }
-  }
-  ```
-
-#### C. Get Detail Kendaraan
-- **Endpoint**: `GET /api/vehicles/:id`
-- **Response `200 OK`**:
-  ```json
-  {
-    "success": true,
-    "vehicle": {
-      "id": 1,
-      "userId": 1,
-      "name": "Honda Vario 160",
-      "plate": "AB 1234 XY",
-      "isMotor": true,
-      "status": "connected",
-      "createdAt": "2026-10-26 15:00:00",
-      "lastPosition": {
-        "lat": -7.7705,
-        "lng": 110.3776,
-        "address": "Kawasan Bundaran UGM, Sleman, Yogyakarta",
-        "timestamp": "2026-10-26T15:10:00.000Z"
-      }
-    }
-  }
-  ```
-
-#### D. Hapus Kendaraan
-- **Endpoint**: `DELETE /api/vehicles/:id`
-- **Response `200 OK`**:
-  ```json
-  {
-    "success": true,
-    "message": "Vehicle deleted successfully"
-  }
-  ```
-
----
-
-### 3. GPS Tracking
-
-#### A. Update Posisi GPS Kendaraan
-- **Endpoint**: `POST /api/positions`
-- **Request Body**:
-  ```json
-  {
-    "vehicleId": 1,
-    "lat": -7.7956,
-    "lng": 110.3695,
-    "address": "Jl. Malioboro, Danurejan, Yogyakarta",
-    "timestamp": "2026-10-26T15:20:00.000Z"
-  }
-  ```
-- **Response `201 Created`**:
-  ```json
-  {
-    "success": true,
-    "message": "Position updated",
-    "position": {
-      "id": 6,
-      "vehicleId": 1,
-      "lat": -7.7956,
-      "lng": 110.3695,
-      "address": "Jl. Malioboro, Danurejan, Yogyakarta",
-      "timestamp": "2026-10-26T15:20:00.000Z"
-    }
-  }
-  ```
-
-#### B. Get Posisi Terakhir Kendaraan
-- **Endpoint**: `GET /api/positions/:vehicleId`
-- **Response `200 OK`**:
-  ```json
-  {
-    "success": true,
-    "position": {
-      "id": 3,
-      "vehicleId": 1,
-      "lat": -7.7705,
-      "lng": 110.3776,
-      "address": "Kawasan Bundaran UGM, Sleman, Yogyakarta",
-      "timestamp": "2026-10-26T15:10:00.000Z"
-    }
-  }
-  ```
-
-#### C. Get Riwayat Perjalanan Kendaraan
-- **Endpoint**: `GET /api/positions/:vehicleId/history?limit=50`
-- **Response `200 OK`**:
-  ```json
-  {
-    "success": true,
-    "vehicle": {
-      "id": 1,
-      "name": "Honda Vario 160"
-    },
-    "count": 3,
-    "history": [
-      {
-        "id": 1,
-        "vehicleId": 1,
-        "lat": -7.7956,
-        "lng": 110.3695,
-        "address": "Jl. Malioboro, Danurejan, Yogyakarta",
-        "timestamp": "2026-10-26T14:55:00.000Z"
-      },
-      {
-        "id": 2,
-        "vehicleId": 1,
-        "lat": -7.7828,
-        "lng": 110.3670,
-        "address": "Tugu Pal Putih, Jetis, Yogyakarta",
-        "timestamp": "2026-10-26T15:00:00.000Z"
-      },
-      {
-        "id": 3,
-        "vehicleId": 1,
-        "lat": -7.7705,
-        "lng": 110.3776,
-        "address": "Kawasan Bundaran UGM, Sleman, Yogyakarta",
-        "timestamp": "2026-10-26T15:05:00.000Z"
-      }
-    ]
-  }
-  ```
-
----
-
-## 🧪 Contoh Pengujian (cURL / PowerShell)
-
-### PowerShell
-```powershell
-# 1. Login
-Invoke-RestMethod -Uri "http://localhost:3000/api/auth/login" -Method POST -ContentType "application/json" -Body '{"username":"aryacahyo","password":"password123"}'
-
-# 2. Get Kendaraan
-Invoke-RestMethod -Uri "http://localhost:3000/api/vehicles" -Method GET
-
-# 3. Tambah Kendaraan
-Invoke-RestMethod -Uri "http://localhost:3000/api/vehicles" -Method POST -ContentType "application/json" -Body '{"name":"Yamaha Aerox","plate":"AB 4444 ZZ","isMotor":true}'
-
-# 4. Update Posisi GPS
-Invoke-RestMethod -Uri "http://localhost:3000/api/positions" -Method POST -ContentType "application/json" -Body '{"vehicleId":1,"lat":-7.7956,"lng":110.3695,"address":"Jl. Malioboro"}'
-
-# 5. Get Posisi Terakhir
-Invoke-RestMethod -Uri "http://localhost:3000/api/positions/1" -Method GET
-
-# 6. Get Riwayat Posisi
-Invoke-RestMethod -Uri "http://localhost:3000/api/positions/1/history" -Method GET
-```
-
-### cURL
-```bash
-# 1. Login
-curl -X POST http://localhost:3000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"username":"aryacahyo","password":"password123"}'
-
-# 2. Get Vehicles
-curl http://localhost:3000/api/vehicles
-
-# 3. Update Position
-curl -X POST http://localhost:3000/api/positions \
-  -H "Content-Type: application/json" \
-  -d '{"vehicleId":1,"lat":-7.7956,"lng":110.3695,"address":"Jl. Malioboro"}'
-
-# 4. Get Latest Position
-curl http://localhost:3000/api/positions/1
-```
-
----
-
-## 💾 Database & Dummy Data
-
-Database SQLite (`database.sqlite`) akan dibuat secara otomatis saat pertama kali aplikasi dijalankan.
-
-### User Bawaan (Default):
+### Akun Demo Default
 - **Username**: `aryacahyo`
 - **Password**: `password123`
-- **Nama**: `Arya Cahyo`
 - **Email**: `arya@jejakku.com`
-
-### Kendaraan Bawaan (Default):
-1. **Honda Vario 160** (`AB 1234 XY`) - Motor (Connected)
-2. **Toyota Avanza** (`AB 5678 CD`) - Mobil (Connected)

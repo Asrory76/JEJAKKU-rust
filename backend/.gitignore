@@ -1,7 +1,5 @@
-node_modules/
-database.sqlite
+/target
 .env
-npm-debug.log*
-.DS_Store
-.vercel
-.env*
+database.json
+*.sqlite
+*.sqlite-journal
