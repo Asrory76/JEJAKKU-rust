@@ -59,7 +59,7 @@ class AlertMonitorService : Service() {
         const val OIL_NOTIF_ID = 2004
         const val SHAKE_NOTIF_BASE_ID = 2100
 
-        const val DEFAULT_BASE_URL = "https://jejakku-9c4a04a28a76.herokuapp.com"
+        const val DEFAULT_BASE_URL = "https://jejakku-rust-f221326a2a39.herokuapp.com"
         const val PREFS_NAME = "jejakku_alert_monitor_prefs"
         const val KEY_BASE_URL = "base_url"
         const val KEY_AUTH_TOKEN = "auth_token"

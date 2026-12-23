@@ -14,7 +14,7 @@ class ApiService {
 
   // Base URL otomatis mengarah ke backend cloud Heroku JEJAKKU
   static String get defaultBaseUrl {
-    return 'https://jejakku-9c4a04a28a76.herokuapp.com';
+    return 'https://jejakku-rust-f221326a2a39.herokuapp.com';
   }
 
   static String baseUrl = defaultBaseUrl;

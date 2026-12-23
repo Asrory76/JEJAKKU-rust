@@ -176,7 +176,7 @@ class _LoginPageState extends State<LoginPage> {
                         controller: urlController,
                         decoration: InputDecoration(
                           labelText: 'Base URL Backend',
-                          hintText: 'https://jejakku-9c4a04a28a76.herokuapp.com',
+                          hintText: 'https://jejakku-rust-f221326a2a39.herokuapp.com',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(AppRadii.md),
                           ),
@@ -194,8 +194,8 @@ class _LoginPageState extends State<LoginPage> {
                       const SizedBox(height: 6),
                       _buildPresetTile(
                         title: 'Cloud Heroku (Rekomendasi)',
-                        subtitle: 'https://jejakku-9c4a04a28a76.herokuapp.com (Online 24/7)',
-                        url: 'https://jejakku-9c4a04a28a76.herokuapp.com',
+                        subtitle: 'https://jejakku-rust-f221326a2a39.herokuapp.com (Online 24/7)',
+                        url: 'https://jejakku-rust-f221326a2a39.herokuapp.com',
                         onSelect: (val) {
                           setDialogState(() => urlController.text = val);
                         },
